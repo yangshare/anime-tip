@@ -40,8 +40,8 @@ func GetAnimeByVodID(db *sql.DB, vodID int) (*model.Anime, error) {
 }
 
 func CreateAnime(db *sql.DB, a *model.Anime) error {
-	_, err := db.Exec(`INSERT INTO animes (vod_id, name, cover, current_remarks, last_notified_remarks, last_notified_episode) VALUES (?, ?, ?, ?, '', 0)`,
-		a.VodID, a.Name, a.Cover, a.CurrentRemarks,
+	_, err := db.Exec(`INSERT INTO animes (vod_id, name, cover, current_remarks, last_notified_remarks, last_notified_episode, seen_remarks) VALUES (?, ?, ?, ?, '', 0, ?)`,
+		a.VodID, a.Name, a.Cover, a.CurrentRemarks, a.CurrentRemarks,
 	)
 	return err
 }
@@ -51,12 +51,23 @@ func DeleteAnime(db *sql.DB, id int64) error {
 	return err
 }
 
-// UpdateAnimeRemarks 推送成功后写入基线：current_remarks 同步最新抓取值（展示用），
-// last_notified_remarks / last_notified_episode 为判定基线。
-func UpdateAnimeRemarks(db *sql.DB, id int64, currentRemarks, lastNotifiedRemarks string, lastNotifiedEpisode int) error {
-	_, err := db.Exec(`UPDATE animes SET current_remarks = ?, last_notified_remarks = ?, last_notified_episode = ? WHERE id = ?`,
-		currentRemarks, lastNotifiedRemarks, lastNotifiedEpisode, id,
-	)
+// UpdateCurrentRemarks 更新 current_remarks 字段。抓到新值即写，独立于推送。
+func UpdateCurrentRemarks(db *sql.DB, id int64, currentRemarks string) error {
+	_, err := db.Exec(`UPDATE animes SET current_remarks = ? WHERE id = ?`, currentRemarks, id)
+	return err
+}
+
+// UpdateNotifiedBaseline 更新 last_notified_remarks 和 last_notified_episode。仅推送成功后写。
+func UpdateNotifiedBaseline(db *sql.DB, id int64, lastNotifiedRemarks string, lastNotifiedEpisode int) error {
+	_, err := db.Exec(`UPDATE animes SET last_notified_remarks = ?, last_notified_episode = ? WHERE id = ?`,
+		lastNotifiedRemarks, lastNotifiedEpisode, id)
+	return err
+}
+
+// MarkAnimeSeen 更新 seen_remarks 和 seen_episode。用户点击后写入。
+func MarkAnimeSeen(db *sql.DB, id int64, seenRemarks string, seenEpisode int) error {
+	_, err := db.Exec(`UPDATE animes SET seen_remarks = ?, seen_episode = ? WHERE id = ?`,
+		seenRemarks, seenEpisode, id)
 	return err
 }
 

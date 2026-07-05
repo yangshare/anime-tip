@@ -68,11 +68,10 @@ func (s *Scheduler) CheckUpdates() error {
 	}
 
 	var updates []notify.UpdateItem
-	var toUpdate []struct {
-		id              int64
-		currentRemarks  string
-		lastRemarks     string
-		lastEpisode     int
+	var toUpdateBaseline []struct {
+		id          int64
+		lastRemarks string
+		lastEpisode int
 	}
 
 	for _, a := range animes {
@@ -85,6 +84,13 @@ func (s *Scheduler) CheckUpdates() error {
 		latestRemarks := detail.VodRemarks
 		shouldNotify, newRemarks, newEpisode := DecideUpdate(latestRemarks, a.LastNotifiedRemarks, a.LastNotifiedEpisode)
 
+		// 抓到新值即写 current_remarks（与推送解耦）
+		if latestRemarks != a.CurrentRemarks {
+			if err := store.UpdateCurrentRemarks(s.db, a.ID, latestRemarks); err != nil {
+				log.Printf("[scheduler] 更新动漫 current_remarks 失败 (id=%d): %v", a.ID, err)
+			}
+		}
+
 		if shouldNotify {
 			updates = append(updates, notify.UpdateItem{
 				Name:      a.Name,
@@ -95,12 +101,11 @@ func (s *Scheduler) CheckUpdates() error {
 
 		// 仅当基线有变化时才收集更新（避免无谓写库）
 		if newRemarks != a.LastNotifiedRemarks || newEpisode != a.LastNotifiedEpisode {
-			toUpdate = append(toUpdate, struct {
-				id              int64
-				currentRemarks  string
-				lastRemarks     string
-				lastEpisode     int
-			}{a.ID, latestRemarks, newRemarks, newEpisode})
+			toUpdateBaseline = append(toUpdateBaseline, struct {
+				id          int64
+				lastRemarks string
+				lastEpisode int
+			}{a.ID, newRemarks, newEpisode})
 		}
 	}
 
@@ -121,10 +126,10 @@ func (s *Scheduler) CheckUpdates() error {
 		log.Printf("[scheduler] 推送了 %d 条动漫更新", len(updates))
 	}
 
-	// 推送成功后更新数据库
-	for _, u := range toUpdate {
-		if err := store.UpdateAnimeRemarks(s.db, u.id, u.currentRemarks, u.lastRemarks, u.lastEpisode); err != nil {
-			log.Printf("[scheduler] 更新动漫 remarks 失败 (id=%d): %v", u.id, err)
+	// 推送成功后更新通知基线
+	for _, u := range toUpdateBaseline {
+		if err := store.UpdateNotifiedBaseline(s.db, u.id, u.lastRemarks, u.lastEpisode); err != nil {
+			log.Printf("[scheduler] 更新动漫通知基线失败 (id=%d): %v", u.id, err)
 		}
 	}
 

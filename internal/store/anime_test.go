@@ -50,10 +50,10 @@ func TestMigrate_idempotentOnExistingDB(t *testing.T) {
 	db2.Close()
 }
 
-// UpdateAnimeRemarks 应同时写入 last_notified_episode。
-func TestUpdateAnimeRemarks_writesEpisode(t *testing.T) {
+// UpdateCurrentRemarks 应只更新 current_remarks，不影响 last_notified_* 字段。
+func TestUpdateCurrentRemarks(t *testing.T) {
 	db := newTestDB(t)
-	if _, err := db.Exec(`INSERT INTO animes (vod_id, name, current_remarks, last_notified_remarks) VALUES (1, '测试番', '', '')`); err != nil {
+	if _, err := db.Exec(`INSERT INTO animes (vod_id, name, current_remarks, last_notified_remarks, last_notified_episode) VALUES (1, '测试番', '更新至第10集', '更新至第10集', 10)`); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
 
@@ -62,16 +62,124 @@ func TestUpdateAnimeRemarks_writesEpisode(t *testing.T) {
 		t.Fatalf("查 id: %v", err)
 	}
 
-	if err := UpdateAnimeRemarks(db, id, "更新至第13集", "更新至第13集", 13); err != nil {
-		t.Fatalf("UpdateAnimeRemarks: %v", err)
+	if err := UpdateCurrentRemarks(db, id, "更新至第11集"); err != nil {
+		t.Fatalf("UpdateCurrentRemarks: %v", err)
 	}
 
-	var ep int
-	if err := db.QueryRow(`SELECT last_notified_episode FROM animes WHERE id=?`, id).Scan(&ep); err != nil {
-		t.Fatalf("查 episode: %v", err)
+	var current, lastNotified string
+	var lastEp int
+	if err := db.QueryRow(`SELECT current_remarks, last_notified_remarks, last_notified_episode FROM animes WHERE id=?`, id).Scan(&current, &lastNotified, &lastEp); err != nil {
+		t.Fatalf("查询: %v", err)
 	}
-	if ep != 13 {
-		t.Errorf("last_notified_episode 期望 13，得到 %d", ep)
+	if current != "更新至第11集" {
+		t.Errorf("current_remarks 期望 '更新至第11集'，得到 %q", current)
+	}
+	if lastNotified != "更新至第10集" {
+		t.Errorf("last_notified_remarks 应保持不变，期望 '更新至第10集'，得到 %q", lastNotified)
+	}
+	if lastEp != 10 {
+		t.Errorf("last_notified_episode 应保持不变，期望 10，得到 %d", lastEp)
+	}
+}
+
+// UpdateNotifiedBaseline 应只更新 last_notified_* 字段，不影响 current_remarks。
+func TestUpdateNotifiedBaseline(t *testing.T) {
+	db := newTestDB(t)
+	if _, err := db.Exec(`INSERT INTO animes (vod_id, name, current_remarks, last_notified_remarks, last_notified_episode) VALUES (1, '测试番', '更新至第13集', '更新至第10集', 10)`); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	var id int64
+	if err := db.QueryRow(`SELECT id FROM animes WHERE vod_id=1`).Scan(&id); err != nil {
+		t.Fatalf("查 id: %v", err)
+	}
+
+	if err := UpdateNotifiedBaseline(db, id, "更新至第13集", 13); err != nil {
+		t.Fatalf("UpdateNotifiedBaseline: %v", err)
+	}
+
+	var current, lastNotified string
+	var lastEp int
+	if err := db.QueryRow(`SELECT current_remarks, last_notified_remarks, last_notified_episode FROM animes WHERE id=?`, id).Scan(&current, &lastNotified, &lastEp); err != nil {
+		t.Fatalf("查询: %v", err)
+	}
+	if current != "更新至第13集" {
+		t.Errorf("current_remarks 应保持不变，期望 '更新至第13集'，得到 %q", current)
+	}
+	if lastNotified != "更新至第13集" {
+		t.Errorf("last_notified_remarks 期望 '更新至第13集'，得到 %q", lastNotified)
+	}
+	if lastEp != 13 {
+		t.Errorf("last_notified_episode 期望 13，得到 %d", lastEp)
+	}
+}
+
+// MarkAnimeSeen 应更新 seen_remarks 和 seen_episode。
+func TestMarkAnimeSeen(t *testing.T) {
+	db := newTestDB(t)
+	if _, err := db.Exec(`INSERT INTO animes (vod_id, name, current_remarks, last_notified_remarks, last_notified_episode, seen_remarks, seen_episode) VALUES (1, '测试番', '更新至第12集', '更新至第10集', 10, '更新至第8集', 8)`); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	var id int64
+	if err := db.QueryRow(`SELECT id FROM animes WHERE vod_id=1`).Scan(&id); err != nil {
+		t.Fatalf("查 id: %v", err)
+	}
+
+	if err := MarkAnimeSeen(db, id, "更新至第12集", 12); err != nil {
+		t.Fatalf("MarkAnimeSeen: %v", err)
+	}
+
+	var seenRemarks string
+	var seenEpisode int
+	if err := db.QueryRow(`SELECT seen_remarks, seen_episode FROM animes WHERE id=?`, id).Scan(&seenRemarks, &seenEpisode); err != nil {
+		t.Fatalf("查询: %v", err)
+	}
+	if seenRemarks != "更新至第12集" {
+		t.Errorf("seen_remarks 期望 '更新至第12集'，得到 %q", seenRemarks)
+	}
+	if seenEpisode != 12 {
+		t.Errorf("seen_episode 期望 12，得到 %d", seenEpisode)
+	}
+}
+
+// CreateAnime 应初始化 seen_remarks = current_remarks，seen_episode = 0。
+func TestCreateAnimeInitializesSeen(t *testing.T) {
+	db := newTestDB(t)
+
+	anime := &model.Anime{
+		VodID:          123,
+		Name:           "新番",
+		Cover:          "https://cover.jpg",
+		CurrentRemarks: "更新至第5集",
+	}
+
+	if err := CreateAnime(db, anime); err != nil {
+		t.Fatalf("CreateAnime: %v", err)
+	}
+
+	got, err := GetAnimeByVodID(db, 123)
+	if err != nil {
+		t.Fatalf("GetAnimeByVodID: %v", err)
+	}
+	if got == nil {
+		t.Fatal("期望找到记录")
+	}
+
+	if got.SeenRemarks != "更新至第5集" {
+		t.Errorf("seen_remarks 期望 '更新至第5集'，得到 %q", got.SeenRemarks)
+	}
+	if got.SeenEpisode != 0 {
+		t.Errorf("seen_episode 期望 0，得到 %d", got.SeenEpisode)
+	}
+	if got.CurrentRemarks != "更新至第5集" {
+		t.Errorf("current_remarks 期望 '更新至第5集'，得到 %q", got.CurrentRemarks)
+	}
+	if got.LastNotifiedRemarks != "" {
+		t.Errorf("last_notified_remarks 期望空串，得到 %q", got.LastNotifiedRemarks)
+	}
+	if got.LastNotifiedEpisode != 0 {
+		t.Errorf("last_notified_episode 期望 0，得到 %d", got.LastNotifiedEpisode)
 	}
 }
 
