@@ -51,5 +51,13 @@ func migrate(db *sql.DB) error {
 	if err != nil && !strings.Contains(err.Error(), "duplicate column") {
 		return err
 	}
+	_, err = db.Exec(`ALTER TABLE animes ADD COLUMN seen_remarks TEXT NOT NULL DEFAULT ''`)
+	if err != nil && !strings.Contains(err.Error(), "duplicate column") {
+		return err
+	}
+	_, err = db.Exec(`ALTER TABLE animes ADD COLUMN seen_episode INTEGER NOT NULL DEFAULT 0`)
+	if err != nil && !strings.Contains(err.Error(), "duplicate column") {
+		return err
+	}
 	return nil
 }

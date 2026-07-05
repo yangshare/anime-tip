@@ -249,3 +249,70 @@ func TestImportAnimes_singleFailureDoesNotRollbackBatch(t *testing.T) {
 		t.Errorf("vod_id=700 play_url = %q, 期望 https://play/700", a700.PlayURL)
 	}
 }
+
+// migrate 应建出 seen_remarks 列。
+func TestMigrate_addsSeenRemarksColumn(t *testing.T) {
+	db := newTestDB(t)
+
+	var hasCol bool
+	err := db.QueryRow(`SELECT COUNT(*) > 0 FROM pragma_table_info('animes') WHERE name='seen_remarks'`).Scan(&hasCol)
+	if err != nil {
+		t.Fatalf("查询列: %v", err)
+	}
+	if !hasCol {
+		t.Fatal("期望 animes 表存在 seen_remarks 列")
+	}
+}
+
+// migrate 应建出 seen_episode 列。
+func TestMigrate_addsSeenEpisodeColumn(t *testing.T) {
+	db := newTestDB(t)
+
+	var hasCol bool
+	err := db.QueryRow(`SELECT COUNT(*) > 0 FROM pragma_table_info('animes') WHERE name='seen_episode'`).Scan(&hasCol)
+	if err != nil {
+		t.Fatalf("查询列: %v", err)
+	}
+	if !hasCol {
+		t.Fatal("期望 animes 表存在 seen_episode 列")
+	}
+}
+
+// ListAnimes 应回填 SeenRemarks 和 SeenEpisode。
+func TestListAnimes_returnsSeenFields(t *testing.T) {
+	db := newTestDB(t)
+	if _, err := db.Exec(`INSERT INTO animes (vod_id, name, current_remarks, last_notified_remarks, last_notified_episode, seen_remarks, seen_episode) VALUES (1, 'x', '', '', 0, '更新至第5集', 5)`); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	got, err := ListAnimes(db)
+	if err != nil {
+		t.Fatalf("ListAnimes: %v", err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("期望 1 条记录，得到 %d", len(got))
+	}
+	if got[0].SeenRemarks != "更新至第5集" {
+		t.Errorf("SeenRemarks 期望 '更新至第5集'，得到 %q", got[0].SeenRemarks)
+	}
+	if got[0].SeenEpisode != 5 {
+		t.Errorf("SeenEpisode 期望 5，得到 %d", got[0].SeenEpisode)
+	}
+}
+
+// GetAnimeByVodID 应回填 SeenRemarks 和 SeenEpisode。
+func TestGetAnimeByVodID_returnsSeenFields(t *testing.T) {
+	db := newTestDB(t)
+	if _, err := db.Exec(`INSERT INTO animes (vod_id, name, current_remarks, last_notified_remarks, last_notified_episode, seen_remarks, seen_episode) VALUES (1, 'test', '更新至第8集', '更新至第6集', 6, '更新至第4集', 4)`); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	got, err := GetAnimeByVodID(db, 1)
+	if err != nil {
+		t.Fatalf("GetAnimeByVodID: %v", err)
+	}
+	if got.SeenRemarks != "更新至第4集" {
+		t.Errorf("SeenRemarks 期望 '更新至第4集'，得到 %q", got.SeenRemarks)
+	}
+	if got.SeenEpisode != 4 {
+		t.Errorf("SeenEpisode 期望 4，得到 %d", got.SeenEpisode)
+	}
+}

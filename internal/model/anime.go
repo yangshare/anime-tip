@@ -15,8 +15,11 @@ type Anime struct {
 	CurrentRemarks      string    `json:"current_remarks"`
 	LastNotifiedRemarks string    `json:"last_notified_remarks"`
 	LastNotifiedEpisode int       `json:"last_notified_episode"`
+	SeenRemarks         string    `json:"seen_remarks"`
+	SeenEpisode         int       `json:"seen_episode"`
 	PlayURL             string    `json:"play_url"`
 	CreatedAt           time.Time `json:"created_at"`
+	HasUnseenUpdate     bool      `json:"has_unseen_update"`
 }
 
 // FlexInt 兼容苹果 CMS provide/vod 接口中数字字段既可能是字符串也可能是数字的情况
