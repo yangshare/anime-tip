@@ -7,7 +7,9 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/user/anime-tip/internal/episode"
 	"github.com/user/anime-tip/internal/model"
+	"github.com/user/anime-tip/internal/scheduler"
 	"github.com/user/anime-tip/internal/store"
 )
 
@@ -19,6 +21,14 @@ func (h *Handler) ListAnimes(c *gin.Context) {
 	}
 	if animes == nil {
 		animes = []model.Anime{}
+	}
+	// 填充 has_unseen_update 字段
+	for i := range animes {
+		animes[i].HasUnseenUpdate = scheduler.HasUnseenUpdate(
+			animes[i].CurrentRemarks,
+			animes[i].SeenRemarks,
+			animes[i].SeenEpisode,
+		)
 	}
 	c.JSON(http.StatusOK, gin.H{"data": animes})
 }
@@ -123,4 +133,43 @@ func validatePlayURL(u string) error {
 		return errors.New("播放地址必须以 http:// 或 https:// 开头")
 	}
 	return nil
+}
+
+// MarkSeen 标记动漫为已查看（POST /api/animes/:id/seen）
+func (h *Handler) MarkSeen(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
+		return
+	}
+
+	anime, err := store.GetAnimeByID(h.db, id)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	if anime == nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "动漫不存在"})
+		return
+	}
+
+	// 解析当前集数
+	episodeNum, _ := episode.ParseEpisode(anime.CurrentRemarks)
+
+	// 写入 seen 基线
+	if err := store.MarkAnimeSeen(h.db, id, anime.CurrentRemarks, episodeNum); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	// 重新获取最新记录
+	anime, err = store.GetAnimeByID(h.db, id)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	// 标记后 has_unseen_update 应为 false
+	anime.HasUnseenUpdate = false
+	c.JSON(http.StatusOK, gin.H{"data": anime})
 }

@@ -42,6 +42,7 @@ func (h *Handler) RegisterRoutes(r *gin.Engine) {
 		api.POST("/animes", h.CreateAnime)
 		api.PATCH("/animes/:id", h.UpdateAnime)
 		api.DELETE("/animes/:id", h.DeleteAnime)
+		api.POST("/animes/:id/seen", h.MarkSeen)
 
 		api.GET("/animes/export", h.ExportAnimes)
 		api.POST("/animes/import", h.ImportAnimes)
