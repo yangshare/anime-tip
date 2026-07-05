@@ -89,3 +89,41 @@ func TestCheckUpdates_pushFailureKeepsBaseline(t *testing.T) {
 		t.Errorf("推送失败时基线应保持 5，得到 %d", ep)
 	}
 }
+
+// 推送失败时，current_remarks 仍应更新（与推送解耦）。
+// 验证规格核心：抓到新值即写 current_remarks，不受推送成败影响。
+func TestCheckUpdates_pushFailureStillUpdatesCurrent(t *testing.T) {
+	srv := stubVodServer(t, "更新至第6集")
+	defer srv.Close()
+
+	sched, db := newTestScheduler(t, srv.URL)
+	// 初始状态：current_remarks="更新至第5集"，基线也是5集
+	if _, err := db.Exec(`INSERT INTO animes (vod_id, name, current_remarks, last_notified_remarks, last_notified_episode) VALUES (1, 'x', '更新至第5集', '更新至第5集', 5)`); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	// 推送会失败（无 server_chan_key）
+	err := sched.CheckUpdates()
+	if err == nil {
+		t.Fatal("期望推送失败返回 error（无 server_chan_key），得到 nil")
+	}
+
+	// 推送失败 → current_remarks 仍应更新到最新抓取值
+	var current string
+	if err := db.QueryRow(`SELECT current_remarks FROM animes WHERE vod_id=1`).Scan(&current); err != nil {
+		t.Fatalf("查 current_remarks: %v", err)
+	}
+	if current != "更新至第6集" {
+		t.Errorf("推送失败时 current_remarks 应更新到 更新至第6集，得到 %q", current)
+	}
+
+	// 推送失败 → 通知基线不应推进
+	var lastRemarks string
+	var lastEp int
+	if err := db.QueryRow(`SELECT last_notified_remarks, last_notified_episode FROM animes WHERE vod_id=1`).Scan(&lastRemarks, &lastEp); err != nil {
+		t.Fatalf("查基线: %v", err)
+	}
+	if lastRemarks != "更新至第5集" || lastEp != 5 {
+		t.Errorf("推送失败时基线应保持 (更新至第5集, 5)，得到 (%q, %d)", lastRemarks, lastEp)
+	}
+}
