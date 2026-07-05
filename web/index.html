@@ -31,8 +31,8 @@
         <img :src="a.cover || '/static/placeholder.png'" :alt="a.name">
         <div class="card-info">
           <h3>
-            <a x-show="a.play_url" :href="a.play_url" target="_blank" rel="noopener noreferrer" x-text="a.name" class="play-link"></a>
-            <span x-show="!a.play_url" x-text="a.name"></span>
+            <a x-show="a.play_url" :href="a.play_url" target="_blank" rel="noopener noreferrer" x-text="a.name" class="play-link" :class="{ 'has-update': a.has_unseen_update }" @click="markSeen(a)"></a>
+            <span x-show="!a.play_url" x-text="a.name" :class="{ 'has-update': a.has_unseen_update }" @click="markSeen(a)"></span>
             <span x-show="!a.play_url" class="no-url-hint">未配置播放地址</span>
           </h3>
           <p x-text="'当前：' + (a.current_remarks || '未知')"></p>
@@ -240,7 +240,19 @@ function app() {
       this.checking = true;
       await fetch('/api/check', { method: 'POST' });
       this.checking = false;
-      alert('检查已触发，请稍候查看微信通知');
+      alert('检查已触发，稍后自动刷新列表');
+      setTimeout(() => this.loadAnimes(), 4000);
+    },
+
+    async markSeen(a) {
+      if (!a.has_unseen_update) return;
+      a.has_unseen_update = false;  // 立即灭红
+      try {
+        await fetch(`/api/animes/${a.id}/seen`, { method: 'POST' });
+      } catch (e) {
+        a.has_unseen_update = true;  // 回滚
+        alert('标记失败: ' + e.message);
+      }
     },
 
     async testNotify() {
