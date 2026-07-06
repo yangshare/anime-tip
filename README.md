@@ -1,6 +1,13 @@
 # 🍥 anime-tip
 
 动漫更新提醒器——自动追踪关注动漫的更新进度，通过 Server 酱推送微信通知。
+<img width="801" height="932" alt="image" src="https://github.com/user-attachments/assets/1ca02f9a-bcb4-4c33-bd78-cc42b2287b5e" />
+<img width="799" height="942" alt="image" src="https://github.com/user-attachments/assets/9f87961f-e6d2-425f-a74f-a99d702989fc" />
+<img width="811" height="428" alt="image" src="https://github.com/user-attachments/assets/f6ab6a73-677b-4d75-ad88-0e916efc6ffe" />
+
+
+
+
 
 ## 特性
 
