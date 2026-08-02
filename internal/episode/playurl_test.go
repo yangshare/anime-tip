@@ -23,6 +23,10 @@ func TestHasEpisodeInURL(t *testing.T) {
 		{"单段数字不命中", "https://example.com/v/12345", 0, false},
 		// 不处理：空串
 		{"空串不处理", "", 0, false},
+		// 不命中：非法 URL 解析失败（覆盖 url.Parse error 分支）
+		{"非法URL解析失败", ":", 0, false},
+		// 命中：带 query 参数，path 解析仍正常
+		{"带query参数仍命中", "https://example.com/play/a-b-3?foo=bar", 3, true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
