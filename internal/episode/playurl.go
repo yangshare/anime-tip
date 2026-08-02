@@ -52,3 +52,23 @@ func HasEpisodeInURL(playURL string) (ep int, ok bool) {
 	n, _ := strconv.Atoi(parts[len(parts)-1])
 	return n, true
 }
+
+// ReplaceEpisodeInURL 把命中的集数位替换为 newEp，保留其余 path 段与 query/fragment/host。
+// 不命中（含空串）或 newEp<=0 时原样返回 playURL，不做任何改动。
+func ReplaceEpisodeInURL(playURL string, newEp int) string {
+	if newEp <= 0 {
+		return playURL
+	}
+	u, segments, parts, hasTrailing, matched := episodeSegment(playURL)
+	if !matched || u == nil || len(segments) == 0 {
+		return playURL
+	}
+	parts[len(parts)-1] = strconv.Itoa(newEp)
+	segments[len(segments)-1] = strings.Join(parts, "-")
+	newPath := strings.Join(segments, "/")
+	if hasTrailing {
+		newPath += "/"
+	}
+	u.Path = newPath
+	return u.String()
+}

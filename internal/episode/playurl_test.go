@@ -38,3 +38,36 @@ func TestHasEpisodeInURL(t *testing.T) {
 		})
 	}
 }
+
+func TestReplaceEpisodeInURL(t *testing.T) {
+	cases := []struct {
+		name    string
+		playURL string
+		newEp   int
+		want    string
+	}{
+		// 带尾斜杠：替换并保留尾斜杠
+		{"带斜杠替换", "https://nmsp9.cc/play/256128-4-33/", 88, "https://nmsp9.cc/play/256128-4-88/"},
+		// 无尾斜杠：替换后仍无尾斜杠
+		{"无斜杠替换", "https://nmsp9.cc/play/256128-4-33", 88, "https://nmsp9.cc/play/256128-4-88"},
+		// query 与 fragment 保留
+		{"保留query与fragment", "https://x.com/p/1-2-5?a=1#b", 9, "https://x.com/p/1-2-9?a=1#b"},
+		// 不命中链接：原样返回
+		{"不命中原样返回", "https://www.bilibili.com/bangumi/play/ep3537934?spm_id_from=foo", 88, "https://www.bilibili.com/bangumi/play/ep3537934?spm_id_from=foo"},
+		// 单段数字不命中：原样返回
+		{"单段数字原样返回", "https://example.com/v/12345", 88, "https://example.com/v/12345"},
+		// newEp<=0：原样返回（即便链接命中）
+		{"newEp非正原样返回", "https://nmsp9.cc/play/256128-4-33/", 0, "https://nmsp9.cc/play/256128-4-33/"},
+		// newEp 负数同样原样返回
+		{"newEp负数原样返回", "https://nmsp9.cc/play/256128-4-33/", -1, "https://nmsp9.cc/play/256128-4-33/"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := ReplaceEpisodeInURL(c.playURL, c.newEp)
+			if got != c.want {
+				t.Errorf("ReplaceEpisodeInURL(%q, %d) = %q, want %q",
+					c.playURL, c.newEp, got, c.want)
+			}
+		})
+	}
+}
