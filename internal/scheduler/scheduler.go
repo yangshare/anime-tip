@@ -10,6 +10,7 @@ import (
 
 	"github.com/robfig/cron/v3"
 	"github.com/user/anime-tip/internal/crawler"
+	"github.com/user/anime-tip/internal/episode"
 	"github.com/user/anime-tip/internal/notify"
 	"github.com/user/anime-tip/internal/store"
 )
@@ -88,6 +89,19 @@ func (s *Scheduler) CheckUpdates() error {
 		if latestRemarks != a.CurrentRemarks {
 			if err := store.UpdateCurrentRemarks(s.db, a.ID, latestRemarks); err != nil {
 				log.Printf("[scheduler] 更新动漫 current_remarks 失败 (id=%d): %v", a.ID, err)
+			}
+		}
+
+		// 自动更新 play_url 集数位（与推送/基线解耦）：
+		// 仅非首次关注（LastNotifiedRemarks != ""）才尝试，避免误动用户刚填的链接。
+		if a.LastNotifiedRemarks != "" {
+			if oldEp, ok := episode.HasEpisodeInURL(a.PlayURL); ok {
+				if newEp, pOk := episode.ParseEpisode(latestRemarks); pOk && newEp > 0 && newEp != oldEp {
+					newURL := episode.ReplaceEpisodeInURL(a.PlayURL, newEp)
+					if err := store.UpdateAnimePlayURL(s.db, a.ID, newURL); err != nil {
+						log.Printf("[scheduler] 更新动漫 play_url 失败 (id=%d): %v", a.ID, err)
+					}
+				}
 			}
 		}
 
