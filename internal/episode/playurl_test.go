@@ -60,6 +60,12 @@ func TestReplaceEpisodeInURL(t *testing.T) {
 		{"newEp非正原样返回", "https://nmsp9.cc/play/256128-4-33/", 0, "https://nmsp9.cc/play/256128-4-33/"},
 		// newEp 负数同样原样返回
 		{"newEp负数原样返回", "https://nmsp9.cc/play/256128-4-33/", -1, "https://nmsp9.cc/play/256128-4-33/"},
+		// 非法 URL 原样返回（覆盖 url.Parse 失败 → u==nil 分支）
+		{"非法URL原样返回", ":", 88, ":"},
+		// 空串原样返回
+		{"空串原样返回", "", 88, ""},
+		// 多参数 query 与 fragment 保留
+		{"多参数query与fragment保留", "https://nmsp9.cc/play/256128-4-33/?a=1&b=2#frag", 88, "https://nmsp9.cc/play/256128-4-88/?a=1&b=2#frag"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
