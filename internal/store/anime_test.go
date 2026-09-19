@@ -143,7 +143,8 @@ func TestMarkAnimeSeen(t *testing.T) {
 	}
 }
 
-// CreateAnime 应初始化 seen_remarks = current_remarks，seen_episode = 0。
+// CreateAnime 应初始化 seen_remarks = current_remarks，seen_episode = 解析出的集数。
+// seen 基线必须 remarks/episode 成对写入，否则 HasUnseenUpdate 的集数分支会漏判（红标不亮）。
 func TestCreateAnimeInitializesSeen(t *testing.T) {
 	db := newTestDB(t)
 
@@ -169,8 +170,8 @@ func TestCreateAnimeInitializesSeen(t *testing.T) {
 	if got.SeenRemarks != "更新至第5集" {
 		t.Errorf("seen_remarks 期望 '更新至第5集'，得到 %q", got.SeenRemarks)
 	}
-	if got.SeenEpisode != 0 {
-		t.Errorf("seen_episode 期望 0，得到 %d", got.SeenEpisode)
+	if got.SeenEpisode != 5 {
+		t.Errorf("seen_episode 期望 5，得到 %d", got.SeenEpisode)
 	}
 	if got.CurrentRemarks != "更新至第5集" {
 		t.Errorf("current_remarks 期望 '更新至第5集'，得到 %q", got.CurrentRemarks)
@@ -180,6 +181,34 @@ func TestCreateAnimeInitializesSeen(t *testing.T) {
 	}
 	if got.LastNotifiedEpisode != 0 {
 		t.Errorf("last_notified_episode 期望 0，得到 %d", got.LastNotifiedEpisode)
+	}
+}
+
+// CreateAnime 在 remarks 解析不出集数（如"完结"）时，seen_episode 应回退为 0，seen_remarks 正常写入。
+func TestCreateAnime_unparseableRemarksSeedsZeroEpisode(t *testing.T) {
+	db := newTestDB(t)
+
+	anime := &model.Anime{
+		VodID:          456,
+		Name:           "完结番",
+		CurrentRemarks: "完结",
+	}
+	if err := CreateAnime(db, anime); err != nil {
+		t.Fatalf("CreateAnime: %v", err)
+	}
+
+	got, err := GetAnimeByVodID(db, 456)
+	if err != nil {
+		t.Fatalf("GetAnimeByVodID: %v", err)
+	}
+	if got == nil {
+		t.Fatal("期望找到记录")
+	}
+	if got.SeenRemarks != "完结" {
+		t.Errorf("seen_remarks 期望 '完结'，得到 %q", got.SeenRemarks)
+	}
+	if got.SeenEpisode != 0 {
+		t.Errorf("seen_episode 期望 0，得到 %d", got.SeenEpisode)
 	}
 }
 

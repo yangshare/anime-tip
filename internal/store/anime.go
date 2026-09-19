@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 
+	"github.com/user/anime-tip/internal/episode"
 	"github.com/user/anime-tip/internal/model"
 )
 
@@ -39,9 +40,12 @@ func GetAnimeByVodID(db *sql.DB, vodID int) (*model.Anime, error) {
 	return &a, nil
 }
 
+// CreateAnime 初始化关注记录：seen 基线与 current_remarks 成对写入
+// （seen_episode 取解析集数，解析不出则为 0）。基线缺集数会导致红标漏判。
 func CreateAnime(db *sql.DB, a *model.Anime) error {
-	_, err := db.Exec(`INSERT INTO animes (vod_id, name, cover, current_remarks, last_notified_remarks, last_notified_episode, seen_remarks) VALUES (?, ?, ?, ?, '', 0, ?)`,
-		a.VodID, a.Name, a.Cover, a.CurrentRemarks, a.CurrentRemarks,
+	seenEpisode, _ := episode.ParseEpisode(a.CurrentRemarks)
+	_, err := db.Exec(`INSERT INTO animes (vod_id, name, cover, current_remarks, last_notified_remarks, last_notified_episode, seen_remarks, seen_episode) VALUES (?, ?, ?, ?, '', 0, ?, ?)`,
+		a.VodID, a.Name, a.Cover, a.CurrentRemarks, a.CurrentRemarks, seenEpisode,
 	)
 	return err
 }

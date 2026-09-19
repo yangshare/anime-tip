@@ -12,6 +12,8 @@ import "github.com/user/anime-tip/internal/episode"
 //
 // 判定规则：
 //   - 能解析集数：仅当 latestEp > seenEpisode（严格前进）才算未查看。
+//   - 基线集数缺失（seenEpisode==0 且非首次，如关注时未解析/完结标记）：
+//     退化为字符串比较，latest != seenRemarks 即未查看，避免漏标。
 //   - 不能解析集数：退化为字符串比较，latest != seenRemarks 即未查看。
 //   - 首次（seen 为空但 latest 非空）：算未查看。
 func HasUnseenUpdate(latest, seenRemarks string, seenEpisode int) bool {
@@ -28,7 +30,11 @@ func HasUnseenUpdate(latest, seenRemarks string, seenEpisode int) bool {
 		if seenEpisode > 0 && latestEp > seenEpisode {
 			return true
 		}
-		// 相等 / 回退 / seenEpisode==0 但非首次：算已查看
+		// 基线集数缺失但 remarks 有值：退化为字符串比较，避免漏标
+		if seenEpisode == 0 {
+			return latest != seenRemarks
+		}
+		// 相等 / 回退：算已查看
 		return false
 	}
 
