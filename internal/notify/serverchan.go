@@ -68,6 +68,17 @@ func (sc *ServerChan) Send(items []UpdateItem) error {
 	return sc.post(title, body.String())
 }
 
+// SendCheckFailure 推送「定时更新检查失败」提醒（数据源不可达等整轮失败场景）。
+// 调用方负责去重（连续失败只推首轮），本方法不判定限流语义，失败即返回错误。
+func (sc *ServerChan) SendCheckFailure(checkErr error) error {
+	if sc.SendKey == "" {
+		return fmt.Errorf("server chan sendkey is empty")
+	}
+	title := "🍥 anime-tip 更新检查失败"
+	desp := fmt.Sprintf("定时更新检查失败：\n\n%s\n\n恢复正常后下轮会自动重试；连续失败仅首轮推送一次。\n\n—— anime-tip", checkErr)
+	return sc.post(title, desp)
+}
+
 // post 向 Server 酱发送一条消息，并按真实 API 行为判定成功与否。
 //
 // Server 酱 Turbo 的约定：HTTP 状态码非 2xx 直接判失败；

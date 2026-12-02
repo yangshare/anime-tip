@@ -73,9 +73,10 @@
         </button>
       </div>
     </template>
-    <div class="empty-state" x-show="searchResults.length===0 && searched">
+    <div class="empty-state" x-show="searchResults.length===0 && searched && !searchError">
       没有找到相关动漫
     </div>
+    <div class="empty-state" x-show="searchError" x-text="searchError"></div>
   </div>
 
   <!-- 设置 -->
@@ -115,6 +116,7 @@ function app() {
     loading: false,
     searching: false,
     searched: false,
+    searchError: '',
     checking: false,
     testingNotify: false,
     notifyResult: '',
@@ -144,10 +146,22 @@ function app() {
       if (!this.query.trim()) return;
       this.searching = true;
       this.searched = true;
-      const res = await fetch('/api/search?q=' + encodeURIComponent(this.query));
-      const data = await res.json();
-      this.searchResults = data.data || [];
-      this.searching = false;
+      this.searchError = '';
+      this.searchResults = [];
+      try {
+        const res = await fetch('/api/search?q=' + encodeURIComponent(this.query));
+        const data = await res.json();
+        if (!res.ok) {
+          // 后端返回错误（如数据源接口不可达）：显示具体原因，而不是误报"没有找到"
+          this.searchError = '搜索失败：' + (data.error || 'HTTP ' + res.status);
+          return;
+        }
+        this.searchResults = data.data || [];
+      } catch (e) {
+        this.searchError = '请求失败：' + e.message;
+      } finally {
+        this.searching = false;
+      }
     },
 
     isFollowed(vodId) {
@@ -238,10 +252,26 @@ function app() {
 
     async checkNow() {
       this.checking = true;
-      await fetch('/api/check', { method: 'POST' });
-      this.checking = false;
-      alert('检查已触发，稍后自动刷新列表');
-      setTimeout(() => this.loadAnimes(), 4000);
+      try {
+        // 同步执行：检查结果直接反映在响应里（失败 500 + 具体原因；撞锁 409 冲突）
+        const res = await fetch('/api/check', { method: 'POST' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          if (res.status === 409) {
+            // 撞上正在执行的检查：提示稍后再试，不算"检查失败"
+            alert(data.error || '检查正在进行中，请稍候再试');
+          } else {
+            alert('检查失败：' + (data.error || 'HTTP ' + res.status));
+          }
+          return;
+        }
+        alert(data.message || '检查完成');
+        await this.loadAnimes();
+      } catch (e) {
+        alert('请求失败：' + e.message);
+      } finally {
+        this.checking = false;
+      }
     },
 
     async markSeen(a) {

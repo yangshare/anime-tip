@@ -1,6 +1,7 @@
 package notify
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -143,6 +144,49 @@ func TestSend_success(t *testing.T) {
 	}
 	// desp 应包含每个番剧名与进度。
 	for _, want := range []string{"《葬送的芙莉莲》更新了！", "第12集", "《咒术回战》更新了！", "更新至第5集"} {
+		if !strings.Contains(gotDesp, want) {
+			t.Errorf("desp 缺少片段 %q\ndesp 实际内容:\n%s", want, gotDesp)
+		}
+	}
+}
+
+// SendCheckFailure: 空 Key 应直接报错，不发网络请求。
+func TestSendCheckFailure_emptyKey(t *testing.T) {
+	sc := NewServerChan("")
+	err := sc.SendCheckFailure(errors.New("whatever"))
+	if err == nil {
+		t.Fatal("期望返回错误，但得到 nil")
+	}
+	if err.Error() != "server chan sendkey is empty" {
+		t.Fatalf("错误信息 = %q, 期望 %q", err.Error(), "server chan sendkey is empty")
+	}
+}
+
+// SendCheckFailure: 正常推送时标题与内容应带上失败原因。
+func TestSendCheckFailure_success(t *testing.T) {
+	var gotTitle, gotDesp string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		gotTitle = r.PostForm.Get("title")
+		gotDesp = r.PostForm.Get("desp")
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte(`{"code":0,"message":"success"}`))
+	}))
+	defer srv.Close()
+
+	sc := NewServerChan("test-key")
+	sc.apiBase = srv.URL
+
+	checkErr := errors.New(`http get: Get "https://cj.example.com/...": connection reset by peer`)
+	if err := sc.SendCheckFailure(checkErr); err != nil {
+		t.Fatalf("期望返回 nil，但得到错误: %v", err)
+	}
+
+	if gotTitle != "🍥 anime-tip 更新检查失败" {
+		t.Fatalf("title = %q, 期望 %q", gotTitle, "🍥 anime-tip 更新检查失败")
+	}
+	for _, want := range []string{"更新检查失败", "connection reset by peer"} {
 		if !strings.Contains(gotDesp, want) {
 			t.Errorf("desp 缺少片段 %q\ndesp 实际内容:\n%s", want, gotDesp)
 		}
