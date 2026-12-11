@@ -12,6 +12,11 @@ services:
       - CHECK_INTERVAL=0 * * * *
       - SERVER_CHAN_KEY=SCT68495Tz7rzw13yPKNWDPoSEOzGw8mq
       - VOD_BASE_URL=https://api.maoyanapi.top
+      # 复用宿主机 192.168.6.3 上已有的 mihomo（host 网络，监听 7890）。
+      # 该数据源直连会因 TLS SNI 被重置，经代理访问后现有 vod_id 无需变更。
+      - HTTPS_PROXY=http://192.168.6.3:7890
+      # Server 酱走直连：代理故障时检查失败提醒仍能送达。
+      - NO_PROXY=sctapi.ftqq.com
     restart: unless-stopped
 
 volumes:
