@@ -17,7 +17,7 @@ WORKDIR /app
 COPY --from=builder /anime-tip .
 COPY web/ ./web/
 ENV PORT=8484
-ENV CHECK_INTERVAL="0 * * * *"
+ENV CHECK_CRON="0 * * * *"
 ENV DB_PATH=/data/anime-tip.db
 EXPOSE 8484
 VOLUME /data

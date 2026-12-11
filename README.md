@@ -24,7 +24,7 @@ anime-tip/
 ├── cmd/server/           # 程序入口
 │   └── main.go
 ├── internal/
-│   ├── config/            # 配置加载（YAML 文件 + 环境变量）
+│   ├── config/            # 配置加载（.env 文件 + 环境变量）
 │   ├── crawler/           # 数据源爬虫客户端（苹果 CMS provide/vod）
 │   ├── model/             # 数据模型（Anime、Vod API 响应）
 │   ├── notify/            # Server 酱推送
@@ -38,7 +38,7 @@ anime-tip/
 ├── Dockerfile             # 多阶段构建
 ├── docker-compose.yml
 ├── Makefile               # 本地构建入口（make build / run / clean）
-├── config.example.yaml    # 配置文件示例
+├── .env.example           # 配置示例（复制为 .env，本地与 Docker 共用）
 ├── go.mod
 └── go.sum
 ```
@@ -71,17 +71,15 @@ cd anime-tip
 # 安装依赖
 go mod download
 
-# 方式一：使用配置文件
-cp config.example.yaml config.yaml
-# 编辑 config.yaml，填入 Server 酱 SendKey 等
-go run ./cmd/server/
+# 配置：复制示例并填入 Server 酱 SendKey 等
+cp .env.example .env
+# 编辑 .env
 
-# 方式二：使用环境变量
-export SERVER_CHAN_KEY=your_sendkey_here
+# 运行
 go run ./cmd/server/
 ```
 
-启动后访问 `http://localhost:8080` 即可打开 Web 管理界面。
+启动后访问 `http://localhost:8484`（端口由 `.env` 的 `PORT` 决定）即可打开 Web 管理界面。
 
 > 想要编译后的可执行文件而不是 `go run`？使用 Makefile 统一构建，产物会输出到 `build/` 目录，不会污染项目根目录：
 >
@@ -91,11 +89,7 @@ go run ./cmd/server/
 > make clean      # 清理 build/ 与运行时日志
 > ```
 >
-> 程序日志通过标准输出打印（标准库 `log` 包）。如需落盘，运行时重定向即可，建议统一放到 `logs/`（已被 `.gitignore` 忽略）：
->
-> ```bash
-> ./build/anime-tip > logs/server.log 2>&1
-> ```
+> 程序日志同时输出到标准错误与文件：文件默认 `logs/anime-tip.log`，按大小轮转（10 MB × 7 份），路径由 `.env` 的 `LOG_FILE` 决定，`logs/` 已被 `.gitignore` 忽略。
 
 ### 方式二：Docker Compose 部署
 
@@ -104,70 +98,62 @@ go run ./cmd/server/
 git clone https://github.com/user/anime-tip.git
 cd anime-tip
 
-# 方式一：使用环境变量
-# 编辑 docker-compose.yml，填入 Server 酱 SendKey
-# SERVER_CHAN_KEY=your_sendkey_here
-
-# 方式二：使用配置文件
-# 创建 config.yaml 后挂载到容器中
-# 在 docker-compose.yml 的 volumes 中添加：
-#   - ./config.yaml:/app/config.yaml
+# 配置：与本地运行共用同一份 .env
+cp .env.example .env
+# 编辑 .env，填入 Server 酱 SendKey 等
 
 # 一键启动
-docker-compose up -d
+docker compose up -d
 ```
 
-访问 `http://localhost:8080` 打开管理界面。
+访问 `http://localhost:8484` 打开管理界面。
+
+> compose 通过 `env_file` 读取同目录 `.env`，端口映射与 `PORT` 联动；改动 `.env` 后需重新 `docker compose up -d` 才会同步到容器。
+> `HTTPS_PROXY` / `NO_PROXY` 属于部署专属配置，仍写在 `docker-compose.yml` 的 `environment` 中，不放进 `.env`。
 
 ## 配置
 
-支持 **YAML 配置文件** 和 **环境变量** 两种方式，优先级为：
+配置来源只有两个：**`.env` 文件**与**进程环境变量**，本地运行与 Docker 部署共用同一份 `.env`。优先级为：
 
-**默认值 < 配置文件 < 环境变量**（环境变量优先级最高）
+**内置默认值 < `.env` < 环境变量**（环境变量优先级最高）
 
-### 配置文件
+### .env 文件
 
 复制示例文件后按需修改：
 
 ```bash
-cp config.example.yaml config.yaml
+cp .env.example .env
 ```
 
-也可通过命令行参数或环境变量指定配置文件路径：
+也可通过命令行参数或环境变量指定其他路径：
 
 ```bash
 # 命令行参数
-go run ./cmd/server/ -config /path/to/config.yaml
+go run ./cmd/server/ -env /path/to/.env
 
 # 环境变量
-export CONFIG_PATH=/path/to/config.yaml
+export ENV_FILE=/path/to/.env
 ```
 
-> 路径解析优先级：`-config` 参数 > `CONFIG_PATH` 环境变量 > 默认 `config.yaml`。
-> 传空字符串（如 `-config ""`）等同未指定，会回退到下一优先级；显式指定的路径若不存在，会回退到默认值 + 环境变量（仅打印提示，不报错）。
+> 路径解析优先级：`-env` 参数 > `ENV_FILE` 环境变量 > 默认 `.env`。
+> 传空字符串（如 `-env ""`）等同未指定，会回退到下一优先级；显式指定的路径若不存在，会回退到默认值 + 环境变量（仅打印提示，不报错）。
 
-> `config.yaml` 已加入 `.gitignore`，不会意外提交敏感信息（如 SendKey）。
+> 未在 `.env` 中出现的键使用内置默认值；写成空值（如 `SERVER_CHAN_KEY=`）等于该键不生效，同样不覆盖默认值。
+> `.env` 已被 `.gitignore` 忽略，不会意外提交敏感信息（如 SendKey）。
 
-### 环境变量
+### 配置项
 
-| 环境变量 | 默认值 | 说明 |
-|----------|--------|------|
+| 键 | 默认值 | 说明 |
+|----|--------|------|
 | `PORT` | `8080` | HTTP 服务监听端口 |
-| `CHECK_CRON` | `0 * * * *` | Cron 表达式，控制定时检查频率（默认每小时整点）。`CHECK_INTERVAL` 为兼容别名，等价生效 |
+| `CHECK_CRON` | `0 * * * *` | Cron 表达式，控制定时检查频率（默认每小时整点） |
 | `SERVER_CHAN_KEY` | （空） | Server 酱 SendKey，用于推送微信通知 |
-| `VOD_BASE_URL` | `https://cj.lziapi.com` | 动漫数据源 API 地址（苹果 CMS provide/vod 协议）。`KEKE9_BASE_URL` 为旧版兼容别名，未设 `VOD_BASE_URL` 时生效 |
+| `VOD_BASE_URL` | `https://cj.lziapi.com` | 动漫数据源 API 地址（苹果 CMS provide/vod 协议） |
 | `VOD_DETAIL_URL` | （空，使用内置模板） | 详情页地址模板，占位符 `{base}`、`{id}` |
-| `DB_PATH` | `anime-tip.db` | SQLite 数据库文件路径 |
+| `DB_PATH` | `anime-tip.db` | SQLite 数据库文件路径（Docker 容器内为镜像默认的 `/data/anime-tip.db`） |
+| `LOG_FILE` | `logs/anime-tip.log` | 日志文件路径（按大小轮转） |
 
-### config.yaml 配置项
-
-```yaml
-port: "8080"
-check_cron: "0 * * * *"
-server_chan_key: ""               # Server 酱 SendKey
-vod_base_url: "https://cj.lziapi.com"   # 数据源 API 地址
-db_path: "anime-tip.db"
-```
+> **SendKey 的生效时机**：启动时 `.env` 的 SendKey 会写入数据库，运行时以数据库为准。网页「设置」中修改立即生效，但**重启后会被 `.env` 覆盖回去**；若要禁用推送，请在网页设置里清空，而不是只删 `.env` 中的值。
 
 ### Cron 表达式示例
 
@@ -192,7 +178,7 @@ db_path: "anime-tip.db"
 ### 添加关注示例
 
 ```bash
-curl -X POST http://localhost:8080/api/animes \
+curl -X POST http://localhost:8484/api/animes \
   -H "Content-Type: application/json" \
   -d '{"vod_id": 12345, "name": "咒术回战", "cover": "https://...", "current_remarks": "更新至第24集"}'
 ```

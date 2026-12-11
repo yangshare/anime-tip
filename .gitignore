@@ -165,8 +165,5 @@ build/
 # SQLite 数据库
 *.db
 
-# anime-tip 配置文件（含敏感信息，不应提交）
-config.yaml
-
 # IntelliJ / WebStorm / PyCharm
 .idea/

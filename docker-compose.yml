@@ -3,16 +3,17 @@ name: anime-tip
 services:
   anime-tip:
     build: .
+    # 应用配置统一来自同目录 .env（compose CLI 在本地读取 env_file，
+    # 随容器创建请求发往远端引擎，故 remote-server context 下同样可靠）。
+    env_file:
+      - .env
     ports:
-      - "8484:8484"
+      # 与 .env 的 PORT 联动：改端口只需改 .env 一处；.env 缺失时回退 8484。
+      - "${PORT:-8484}:${PORT:-8484}"
     volumes:
       - anime-tip-data:/data
     environment:
-      - PORT=8484
-      - CHECK_INTERVAL=0 * * * *
-      # 密钥经同目录 .env 注入（.env 已被 .gitignore 忽略，切勿写回本文件）
-      - SERVER_CHAN_KEY=${SERVER_CHAN_KEY}
-      - VOD_BASE_URL=https://api.maoyanapi.top
+      # 以下为部署专属项，不进 .env（本地运行不适用）。
       # 复用宿主机 192.168.6.3 上已有的 mihomo（host 网络，监听 7890）。
       # 该数据源直连会因 TLS SNI 被重置，经代理访问后现有 vod_id 无需变更。
       - HTTPS_PROXY=http://192.168.6.3:7890

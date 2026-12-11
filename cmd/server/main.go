@@ -17,10 +17,10 @@ import (
 )
 
 func main() {
-	configPath := flag.String("config", "", "配置文件路径（默认 config.yaml，可用 CONFIG_PATH 环境变量覆盖）")
+	envPath := flag.String("env", "", "配置文件路径（默认 .env，可用 ENV_FILE 环境变量覆盖）")
 	flag.Parse()
 
-	cfg, err := config.Load(*configPath)
+	cfg, err := config.Load(*envPath)
 	if err != nil {
 		log.Fatalf("加载配置失败: %v", err)
 	}

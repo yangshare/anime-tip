@@ -1,7 +1,7 @@
 # 统一配置来源为 .env 设计
 
 日期：2026-12-11
-状态：待实施
+状态：本地已实施并验证；Docker 部署待执行
 
 ## 背景
 
@@ -78,7 +78,8 @@ anime-tip 目前的配置来源有四条，是同名文件在两种部署方式�
 
 ### `go.mod`
 
-- 移除 `github.com/goccy/go-yaml`，加入 `github.com/joho/godotenv`。
+- 移除 `github.com/goccy/go-yaml` 的**直接**引用，加入 `github.com/joho/godotenv`。
+- 实施后 `goccy/go-yaml` 仍在依赖图中，但已降为**间接**依赖：gin 的 `binding` 包自身需要它（`go mod why` 可证）。这是预期结果，不是遗漏。
 
 ### `docker-compose.yml`
 
@@ -197,6 +198,17 @@ Docker（192.168.6.3）：
 2. `docker --context remote-server exec anime-tip env`确认 `PORT`/`CHECK_CRON`/`SERVER_CHAN_KEY` 来自 `env_file`，且 `HTTPS_PROXY`/`NO_PROXY` 未被 `.env` 覆盖。
 3. 触发一次 `POST /api/check`，确认数据源经代理访问正常（HTTP 200，日志无"详情失败"）。
 4. 改 `.env` 的 `CHECK_CRON` 后重新 `up -d`，确认容器内生效（验证"改一处、两处生效"）。
+
+## 验证结果
+
+本地（2026-12-11）：
+
+- `go build ./...` 通过；`go test ./...` 七个包全绿，其中 `internal/config` 12 个用例覆盖上述测试清单。
+- 实机冒烟：项目根目录运行构建产物，日志输出 `anime-tip starting on :8484`、`[scheduler] 定时任务已启动: 0 * * * *`——端口与 cron 均来自 `.env`。
+- `GET /api/settings` 返回 `{"key":"server_chan_key","value":"SCT68495TA-…"}`，确认 `.env` 的 SendKey 已播种进 DB。
+- 实施中发现并修正一处测试隔离缺陷：`godotenv` 对"已存在的键（即使值为空）"不覆盖，因此测试 helper 必须真正 `os.Unsetenv`（并在用例后恢复原值），而不能用 `t.Setenv(k, "")` 清空——后者会把被测 `.env` 的值一并挡在门外。
+
+Docker（192.168.6.3）：待执行，步骤见上。
 
 ## 风险与回退
 
