@@ -112,6 +112,11 @@ volumes:
 
 - `ENV CHECK_INTERVAL="0 * * * *"` 改为 `ENV CHECK_CRON="0 * * * *"`（别名移除后的必然跟随；镜像内默认值保留，实际由 `.env` 提供）。
 
+### `.dockerignore`（新增）
+
+- 构建上下文此前没有排除规则，`COPY . .` 会把 `.env`（含 SendKey）随上下文发给 builder。新增 `.dockerignore` 排除 `.env` / `.env.*`、`.git`、`.claude`、`.codegraph`、`*.db`、`*.exe`、`build/`、`logs/`、`docs/` 等。
+- 构建所需路径（`go.mod`、`go.sum`、`cmd/`、`internal/`、`web/`）均不在排除之列；最终镜像本就不含 `.env`，此改动消除的是构建缓存中的密钥残留并缩小上下文体积。
+
 ### `.env.example`（重写）
 
 ```dotenv
@@ -224,6 +229,7 @@ Docker（192.168.6.3）：待执行，步骤见上。
 - `cmd/server/main.go`
 - `go.mod`、`go.sum`
 - `docker-compose.yml`、`Dockerfile`
+- `.dockerignore`（新增）
 - `.env.example`、`.gitignore`、`README.md`
 - 删除：`config.example.yaml`
 - `docs/superpowers/specs/2026-12-11-unify-config-via-dotenv-design.md`：本设计记录。

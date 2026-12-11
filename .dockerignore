@@ -1,0 +1,34 @@
+# .dockerignore
+# 控制发送给 Docker builder 的构建上下文：排除本地配置、密钥与运行时产物。
+# 构建只需 go.mod / go.sum / cmd/ / internal/ / web/。
+
+# 版本控制与 IDE / 本地工具元数据
+.git
+.gitattributes
+.gitignore
+.idea
+.claude
+.codegraph
+
+# 本地配置与密钥（绝不能进入构建上下文与构建缓存）
+.env
+.env.*
+
+# 运行时产物
+*.db
+*.db-*
+*.exe
+logs/
+build/
+
+# 文档
+docs/
+README.md
+LICENSE
+CLAUDE.md
+
+# 容器与构建定义（构建过程不需要）
+Dockerfile
+docker-compose.yml
+.dockerignore
+Makefile
